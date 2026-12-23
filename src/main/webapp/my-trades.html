@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的订单 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <div class="tabs">
+        <button class="tab active" data-role="buyer">我买到的</button>
+        <button class="tab" data-role="seller">我卖出的</button>
+    </div>
+
+    <div id="orderList">
+        <div class="empty">正在加载订单...</div>
+    </div>
+    <div class="pager" id="pager"></div>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    // role：buyer 我买到的 / seller 我卖出的
+    const state = {role: 'buyer', page: 1, size: 10};
+
+    // 订单状态 -> 徽标（0 待付款 / 1 待交付 / 2 待确认 / 3 已完成 / 4 已取消）
+    function orderBadge(order) {
+        const text = esc(order.orderStateLabel || '');
+        if (order.orderState === 3) return '<span class="badge badge-ok">' + (text || '已完成') + '</span>';
+        if (order.orderState === 4) return '<span class="badge badge-gray">' + (text || '已取消') + '</span>';
+        return '<span class="badge badge-warn">' + (text || '进行中') + '</span>';
+    }
+
+    // 一条订单渲染成一张卡片
+    function orderCardHtml(order) {
+        const isSeller = state.role === 'seller';
+        // 买家看到的是卖家昵称，卖家看到的是买家昵称
+        const otherName = isSeller ? order.purchaserName : order.ownerName;
+        const lines = order.lines || [];
+        const firstBook = lines.length ? lines[0].bookName : '教材';
+        const moreText = lines.length > 1 ? ' 等 ' + lines.length + ' 件' : '';
+
+        return '<div class="panel">'
+            + '<div class="panel-title">'
+            + '<span class="muted">订单号 ' + esc(order.tradeNo) + '</span>'
+            + orderBadge(order)
+            + '</div>'
+            + '<div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">'
+            + '<div>'
+            + '<div style="font-size:16px; font-weight:bold; color:#16302a;">'
+            + esc(firstBook) + esc(moreText) + '</div>'
+            + '<div class="muted">' + (isSeller ? '买家：' : '卖家：') + esc(otherName || '同学')
+            + ' · 下单时间：' + dt(order.createTime) + '</div>'
+            + '</div>'
+            + '<div style="text-align:right;">'
+            + '<div class="price">' + money(order.amountTotal) + '</div>'
+            + '<a class="btn btn-sm" href="trade.html?id=' + order.id + '">查看详情</a>'
+            + '</div>'
+            + '</div>'
+            + '</div>';
+    }
+
+    // 加载订单列表
+    async function loadOrders() {
+        const box = document.getElementById('orderList');
+        box.innerHTML = '<div class="empty">正在加载订单...</div>';
+        try {
+            const data = await api.get('trades', {role: state.role, page: state.page, size: state.size});
+            if (!data.records || data.records.length === 0) {
+                box.innerHTML = emptyHtml(state.role === 'buyer'
+                    ? '你还没有买过教材，去教材市场逛逛吧'
+                    : '还没有同学买你的教材');
+            } else {
+                box.innerHTML = data.records.map(orderCardHtml).join('');
+            }
+            bindPager(document.getElementById('pager'), data, function (page) {
+                state.page = page;
+                loadOrders();
+            });
+        } catch (e) {
+            box.innerHTML = emptyHtml('加载失败，请稍后重试');
+        }
+    }
+
+    // 切换 tab 时重新请求
+    function switchRole(role) {
+        state.role = role;
+        state.page = 1;
+        document.querySelectorAll('.tab').forEach(function (tab) {
+            tab.classList.toggle('active', tab.dataset.role === role);
+        });
+        loadOrders();
+    }
+
+    (async function start() {
+        await renderHeader('my-trades');
+        // 未登录跳转到登录页
+        if (!requireLogin()) return;
+        document.querySelectorAll('.tab').forEach(function (tab) {
+            tab.onclick = function () {
+                switchRole(tab.dataset.role);
+            };
+        });
+        loadOrders();
+    })();
+</script>
+</body>
+</html>

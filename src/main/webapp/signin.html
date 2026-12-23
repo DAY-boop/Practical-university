@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <!-- 登录卡片：宽度 360px，水平居中 -->
+    <section class="panel" style="width:360px; margin:48px auto;">
+        <div class="panel-title">
+            <h2>登录校园书市</h2>
+        </div>
+
+        <div class="form-row">
+            <label class="label" for="loginName">登录账号</label>
+            <input class="input" id="loginName" placeholder="请输入登录账号" autocomplete="username">
+        </div>
+
+        <div class="form-row">
+            <label class="label" for="password">登录密码</label>
+            <input class="input" id="password" type="password" placeholder="请输入登录密码" autocomplete="current-password">
+        </div>
+
+        <button class="btn btn-block" id="loginBtn">登录</button>
+
+        <p class="muted center" style="margin-top:16px;">
+            还没有账号？<a href="signup.html">立即注册</a>
+        </p>
+    </section>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    // 登录成功后要跳转的地址：优先用 ?back= 参数，没有就回教材市场
+    const backUrl = param('back') || 'home.html';
+
+    // 点击登录
+    async function doLogin() {
+        const loginName = document.getElementById('loginName').value.trim();
+        const password = document.getElementById('password').value;
+        if (!loginName) {
+            toast('请填写登录账号', 'error');
+            return;
+        }
+        if (!password) {
+            toast('请填写登录密码', 'error');
+            return;
+        }
+
+        const btn = document.getElementById('loginBtn');
+        btn.disabled = true;          // 防止重复提交
+        btn.textContent = '正在登录...';
+        try {
+            await api.post('session/login', {
+                loginName: loginName,
+                password: password
+            });
+            toast('登录成功', 'success');
+            location.href = backUrl;
+        } catch (e) {
+            // 失败时 api 已经弹过提示，这里只需要把按钮恢复
+            btn.disabled = false;
+            btn.textContent = '登录';
+        }
+    }
+
+    (async function start() {
+        // 渲染公共导航，同时拿到当前登录会员
+        const me = await renderHeader('');
+        if (me) {
+            // 已经登录过就不用再登录了
+            location.replace('home.html');
+            return;
+        }
+
+        document.getElementById('loginBtn').onclick = doLogin;
+        // 在密码框里按回车也能登录
+        document.getElementById('password').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                doLogin();
+            }
+        });
+    })();
+</script>
+</body>
+</html>

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>后台管理 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <h1>后台管理</h1>
+    <p class="muted" id="manageHint">正在校验权限...</p>
+
+    <div id="manageBody" style="display:none;">
+        <div class="tabs">
+            <button class="tab active" data-tab="overview">数据概览</button>
+            <button class="tab" data-tab="members">会员管理</button>
+            <button class="tab" data-tab="textbooks">教材管理</button>
+            <button class="tab" data-tab="trades">订单记录</button>
+        </div>
+
+        <section id="tab-overview">
+            <div class="stat-grid" id="statGrid"></div>
+        </section>
+
+        <section id="tab-members" style="display:none;">
+            <div class="panel">
+                <div class="panel-title">
+                    <h3>会员列表</h3>
+                    <div style="display:flex; gap:8px;">
+                        <input class="input" id="memberKeyword" placeholder="账号 / 昵称 / 手机" style="width:200px;">
+                        <button class="btn btn-sm" id="memberSearch">搜索</button>
+                    </div>
+                </div>
+                <div id="memberTable"></div>
+                <div class="pager" id="memberPager"></div>
+            </div>
+        </section>
+
+        <section id="tab-textbooks" style="display:none;">
+            <div class="panel">
+                <div class="panel-title">
+                    <h3>教材列表</h3>
+                    <div style="display:flex; gap:8px;">
+                        <input class="input" id="bookKeyword" placeholder="书名 / 作者 / 卖家" style="width:200px;">
+                        <select class="select" id="bookShelf" style="width:120px;">
+                            <option value="">全部状态</option>
+                            <option value="1">在售</option>
+                            <option value="2">已下架</option>
+                            <option value="3">已售罄</option>
+                        </select>
+                        <button class="btn btn-sm" id="bookSearch">搜索</button>
+                    </div>
+                </div>
+                <div id="bookTable"></div>
+                <div class="pager" id="bookPager"></div>
+            </div>
+        </section>
+
+        <section id="tab-trades" style="display:none;">
+            <div class="panel">
+                <div class="panel-title">
+                    <h3>订单记录</h3>
+                    <div style="display:flex; gap:8px;">
+                        <input class="input" id="tradeKeyword" placeholder="订单号 / 买卖双方" style="width:200px;">
+                        <select class="select" id="tradeState" style="width:120px;">
+                            <option value="">全部状态</option>
+                            <option value="0">待付款</option>
+                            <option value="1">待交付</option>
+                            <option value="2">待确认</option>
+                            <option value="3">已完成</option>
+                            <option value="4">已取消</option>
+                        </select>
+                        <button class="btn btn-sm" id="tradeSearch">搜索</button>
+                    </div>
+                </div>
+                <div id="tradeTable"></div>
+                <div class="pager" id="tradePager"></div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<footer class="site-foot">校园书市 · 后台管理</footer>
+
+<script src="js/common.js"></script>
+<script>
+    let me = null;
+    const memberQuery = {keyword: '', page: 1, size: 10};
+    const bookQuery = {keyword: '', shelfState: '', page: 1, size: 10};
+    const tradeQuery = {keyword: '', orderState: '', page: 1, size: 10};
+
+    function stateBadge(state) {
+        if (state === 1) return '<span class="badge badge-ok">在售</span>';
+        if (state === 2) return '<span class="badge badge-gray">已下架</span>';
+        if (state === 3) return '<span class="badge badge-warn">已售罄</span>';
+        return '<span class="badge">' + esc(state) + '</span>';
+    }
+
+    async function loadOverview() {
+        const data = await api.get('admin/overview');
+        const cards = [
+            {label: '注册会员', value: data.memberCount},
+            {label: '教材总数', value: data.textbookCount},
+            {label: '在售教材', value: data.onSaleCount},
+            {label: '订单总数', value: data.orderCount},
+            {label: '已完成订单', value: data.finishedOrderCount},
+            {label: '求购信息', value: data.wishCount},
+            {label: '今日新订单', value: data.todayOrderCount},
+            {label: '成交金额（元）', value: money(data.turnover)}
+        ];
+        document.getElementById('statGrid').innerHTML = cards.map(function (card) {
+            return '<div class="stat-card"><b>' + esc(card.value) + '</b><span>' + card.label + '</span></div>';
+        }).join('');
+    }
+
+    async function loadMembers() {
+        const holder = document.getElementById('memberTable');
+        holder.innerHTML = '<div class="empty">加载中...</div>';
+        const data = await api.get('admin/members', memberQuery);
+        if (!data.records.length) {
+            holder.innerHTML = emptyHtml('没有找到会员');
+            bindPager(document.getElementById('memberPager'), data, function () {
+            });
+            return;
+        }
+        let html = '<table class="table"><thead><tr><th>账号</th><th>昵称</th><th>手机</th>'
+            + '<th>角色</th><th>状态</th><th>信用分</th><th>注册时间</th><th>操作</th></tr></thead><tbody>';
+        data.records.forEach(function (member) {
+            const isSelf = me.id === member.id;
+            const canToggle = !isSelf && member.role < 2;
+            const stateBtn = canToggle
+                ? '<button class="btn btn-sm ' + (member.accountState === 1 ? 'btn-danger' : 'btn-ghost')
+                + '" data-state="' + (member.accountState === 1 ? 0 : 1) + '" data-id="' + member.id + '">'
+                + (member.accountState === 1 ? '封禁' : '解封') + '</button>'
+                : '<span class="muted">-</span>';
+            let roleBtn = '';
+            if (me.role >= 2 && !isSelf && member.role < 2) {
+                roleBtn = '<button class="btn btn-sm btn-ghost" data-role="' + (member.role === 1 ? 0 : 1)
+                    + '" data-id="' + member.id + '" style="margin-left:6px;">'
+                    + (member.role === 1 ? '取消管理员' : '设为管理员') + '</button>';
+            }
+            html += '<tr><td>' + esc(member.loginName) + '</td><td>' + esc(member.displayName) + '</td>'
+                + '<td>' + esc(member.mobile || '-') + '</td>'
+                + '<td>' + esc(member.roleLabel) + '</td>'
+                + '<td>' + (member.accountState === 1 ? '<span class="badge badge-ok">正常</span>'
+                    : '<span class="badge badge-gray">已封禁</span>') + '</td>'
+                + '<td>' + member.creditPoints + '</td><td>' + dt(member.joinTime) + '</td>'
+                + '<td>' + stateBtn + roleBtn + '</td></tr>';
+        });
+        html += '</tbody></table>';
+        holder.innerHTML = html;
+
+        holder.querySelectorAll('button[data-state]').forEach(function (btn) {
+            btn.onclick = async function () {
+                await api.put('admin/members/' + btn.dataset.id + '/state',
+                    {accountState: Number(btn.dataset.state)});
+                toast('账号状态已更新', 'success');
+                loadMembers();
+            };
+        });
+        holder.querySelectorAll('button[data-role]').forEach(function (btn) {
+            btn.onclick = async function () {
+                await api.put('admin/members/' + btn.dataset.id + '/role',
+                    {role: Number(btn.dataset.role)});
+                toast('角色已更新', 'success');
+                loadMembers();
+            };
+        });
+        bindPager(document.getElementById('memberPager'), data, function (page) {
+            memberQuery.page = page;
+            loadMembers();
+        });
+    }
+
+    async function loadBooks() {
+        const holder = document.getElementById('bookTable');
+        holder.innerHTML = '<div class="empty">加载中...</div>';
+        const data = await api.get('admin/textbooks', bookQuery);
+        if (!data.records.length) {
+            holder.innerHTML = emptyHtml('没有找到教材');
+            bindPager(document.getElementById('bookPager'), data, function () {
+            });
+            return;
+        }
+        let html = '<table class="table"><thead><tr><th>书名</th><th>卖家</th><th>学科</th>'
+            + '<th>售价</th><th>库存</th><th>状态</th><th>操作</th></tr></thead><tbody>';
+        data.records.forEach(function (book) {
+            const nextState = book.shelfState === 1 ? 2 : 1;
+            html += '<tr><td><a href="detail.html?id=' + book.id + '">' + esc(book.bookName) + '</a></td>'
+                + '<td>' + esc(book.ownerName || '-') + '</td><td>' + esc(book.subjectName || '-') + '</td>'
+                + '<td>' + money(book.salePrice) + '</td><td>' + book.inventory + '</td>'
+                + '<td>' + stateBadge(book.shelfState) + '</td>'
+                + '<td><button class="btn btn-sm btn-ghost" data-id="' + book.id + '" data-state="' + nextState + '">'
+                + (book.shelfState === 1 ? '强制下架' : '恢复上架') + '</button></td></tr>';
+        });
+        html += '</tbody></table>';
+        holder.innerHTML = html;
+
+        holder.querySelectorAll('button[data-state]').forEach(function (btn) {
+            btn.onclick = async function () {
+                await api.put('admin/textbooks/' + btn.dataset.id + '/shelf',
+                    {shelfState: Number(btn.dataset.state)});
+                toast('教材状态已更新', 'success');
+                loadBooks();
+            };
+        });
+        bindPager(document.getElementById('bookPager'), data, function (page) {
+            bookQuery.page = page;
+            loadBooks();
+        });
+    }
+
+    async function loadTrades() {
+        const holder = document.getElementById('tradeTable');
+        holder.innerHTML = '<div class="empty">加载中...</div>';
+        const data = await api.get('admin/trades', tradeQuery);
+        if (!data.records.length) {
+            holder.innerHTML = emptyHtml('没有找到订单');
+            bindPager(document.getElementById('tradePager'), data, function () {
+            });
+            return;
+        }
+        let html = '<table class="table"><thead><tr><th>订单号</th><th>买家</th><th>卖家</th>'
+            + '<th>金额</th><th>状态</th><th>下单时间</th></tr></thead><tbody>';
+        data.records.forEach(function (order) {
+            html += '<tr><td>' + esc(order.tradeNo) + '</td>'
+                + '<td>' + esc(order.purchaserName || '-') + '</td>'
+                + '<td>' + esc(order.ownerName || '-') + '</td>'
+                + '<td>' + money(order.amountTotal) + '</td>'
+                + '<td><span class="badge">' + esc(order.orderStateLabel) + '</span></td>'
+                + '<td>' + dt(order.createTime) + '</td></tr>';
+        });
+        html += '</tbody></table>';
+        holder.innerHTML = html;
+        bindPager(document.getElementById('tradePager'), data, function (page) {
+            tradeQuery.page = page;
+            loadTrades();
+        });
+    }
+
+    function switchTab(key) {
+        document.querySelectorAll('.tab').forEach(function (tab) {
+            tab.classList.toggle('active', tab.dataset.tab === key);
+        });
+        ['overview', 'members', 'textbooks', 'trades'].forEach(function (name) {
+            document.getElementById('tab-' + name).style.display = name === key ? 'block' : 'none';
+        });
+        if (key === 'overview') loadOverview();
+        if (key === 'members') loadMembers();
+        if (key === 'textbooks') loadBooks();
+        if (key === 'trades') loadTrades();
+    }
+
+    (async function start() {
+        me = await renderHeader('manage');
+        if (!me || me.role < 1) {
+            document.getElementById('manageHint').textContent = '只有管理员可以访问本页面';
+            return;
+        }
+        document.getElementById('manageHint').textContent =
+            '当前身份：' + me.roleLabel + '（' + me.displayName + '）';
+        document.getElementById('manageBody').style.display = 'block';
+
+        document.querySelectorAll('.tab').forEach(function (tab) {
+            tab.onclick = function () {
+                switchTab(tab.dataset.tab);
+            };
+        });
+        document.getElementById('memberSearch').onclick = function () {
+            memberQuery.keyword = document.getElementById('memberKeyword').value.trim();
+            memberQuery.page = 1;
+            loadMembers();
+        };
+        document.getElementById('bookSearch').onclick = function () {
+            bookQuery.keyword = document.getElementById('bookKeyword').value.trim();
+            bookQuery.shelfState = document.getElementById('bookShelf').value;
+            bookQuery.page = 1;
+            loadBooks();
+        };
+        document.getElementById('tradeSearch').onclick = function () {
+            tradeQuery.keyword = document.getElementById('tradeKeyword').value.trim();
+            tradeQuery.orderState = document.getElementById('tradeState').value;
+            tradeQuery.page = 1;
+            loadTrades();
+        };
+        loadOverview();
+    })();
+</script>
+</body>
+</html>

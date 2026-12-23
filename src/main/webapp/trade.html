@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单详情 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <div style="margin-bottom:14px;">
+        <a class="btn btn-ghost btn-sm" href="my-trades.html">← 返回我的订单</a>
+    </div>
+
+    <div id="tradeBox">
+        <div class="empty">正在加载订单...</div>
+    </div>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    const orderId = param('id');
+    let me = null;
+
+    // 订单状态 -> 徽标（0 待付款 / 1 待交付 / 2 待确认 / 3 已完成 / 4 已取消）
+    function orderBadge(order) {
+        const text = esc(order.orderStateLabel || '');
+        if (order.orderState === 3) return '<span class="badge badge-ok">' + (text || '已完成') + '</span>';
+        if (order.orderState === 4) return '<span class="badge badge-gray">' + (text || '已取消') + '</span>';
+        return '<span class="badge badge-warn">' + (text || '进行中') + '</span>';
+    }
+
+    // 教材明细表格
+    function linesHtml(order) {
+        const lines = order.lines || [];
+        if (lines.length === 0) {
+            return emptyHtml('这笔订单没有教材明细');
+        }
+        let html = '<table class="table"><thead><tr>'
+            + '<th>教材</th><th>单价</th><th>数量</th><th>小计</th>'
+            + '</tr></thead><tbody>';
+        lines.forEach(function (line) {
+            html += '<tr>'
+                + '<td><a href="detail.html?id=' + line.textbookId + '">' + esc(line.bookName) + '</a></td>'
+                + '<td>' + money(line.price) + '</td>'
+                + '<td>' + esc(line.quantity) + '</td>'
+                + '<td>' + money(line.lineTotal) + '</td>'
+                + '</tr>';
+        });
+        html += '</tbody></table>';
+        return html;
+    }
+
+    // 根据身份和订单状态生成操作按钮
+    function actionHtml(order, isBuyer, isSeller) {
+        const buttons = [];
+        if (isBuyer && order.orderState === 0) {
+            buttons.push('<button class="btn" id="payBtn">立即付款</button>');
+            buttons.push('<button class="btn btn-danger" id="cancelBtn" data-reason="买家取消">取消订单</button>');
+        }
+        if (isSeller && (order.orderState === 0 || order.orderState === 1)) {
+            buttons.push('<button class="btn btn-danger" id="cancelBtn" data-reason="卖家取消">取消订单</button>');
+        }
+        if (isSeller && order.orderState === 1) {
+            buttons.push('<button class="btn" id="handoverBtn">确认已交付</button>');
+        }
+        if (isBuyer && order.orderState === 2) {
+            buttons.push('<button class="btn" id="finishBtn">确认收货</button>');
+        }
+        if (buttons.length === 0) return '';
+        return '<div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;">'
+            + buttons.join('') + '</div>';
+    }
+
+    // 评价表单：订单已完成且我还没评价时显示
+    function reviewHtml() {
+        return '<div class="panel" style="background:#fdf9ef;">'
+            + '<div class="panel-title"><h3>评价这笔交易</h3><span class="muted">每个订单只能评价一次</span></div>'
+            + '<div class="form-row">'
+            + '<label class="label" for="starLevel">评分</label>'
+            + '<select class="select" id="starLevel">'
+            + '<option value="5" selected>5 星 · 非常满意</option>'
+            + '<option value="4">4 星 · 比较满意</option>'
+            + '<option value="3">3 星 · 一般</option>'
+            + '<option value="2">2 星 · 不太满意</option>'
+            + '<option value="1">1 星 · 很不满意</option>'
+            + '</select>'
+            + '</div>'
+            + '<div class="form-row">'
+            + '<label class="label" for="reviewText">评价内容</label>'
+            + '<textarea class="textarea" id="reviewText" placeholder="说说书况和交易体验"></textarea>'
+            + '</div>'
+            + '<button class="btn" id="submitReviewBtn">提交评价</button>'
+            + '</div>';
+    }
+
+    // 整个页面内容
+    function pageHtml(order) {
+        const isBuyer = me.id === order.purchaserId;
+        const isSeller = me.id === order.ownerId;
+
+        const html = '<div class="panel">'
+            + '<div class="panel-title"><h1 style="font-size:20px;">订单详情</h1>' + orderBadge(order) + '</div>'
+            + '<div class="detail-price">' + money(order.amountTotal) + '</div>'
+            + '<dl class="info-list">'
+            + '<dt>订单号</dt><dd>' + esc(order.tradeNo) + '</dd>'
+            + '<dt>买家</dt><dd>' + esc(order.purchaserName || '-') + '</dd>'
+            + '<dt>卖家</dt><dd>' + esc(order.ownerName || '-') + '</dd>'
+            + '<dt>面交地点</dt><dd>' + esc(order.meetSpot || '还未约定') + '</dd>'
+            + '<dt>联系方式</dt><dd>' + esc(order.contactInfo || '-') + '</dd>'
+            + '<dt>买家留言</dt><dd>' + esc(order.buyerNote || '没有留言') + '</dd>'
+            + '<dt>下单时间</dt><dd>' + dt(order.createTime) + '</dd>'
+            + '<dt>付款时间</dt><dd>' + (order.payTime ? dt(order.payTime) : '未付款') + '</dd>'
+            + '<dt>交付时间</dt><dd>' + (order.handoverTime ? dt(order.handoverTime) : '未交付') + '</dd>'
+            + '<dt>完成时间</dt><dd>' + (order.finishTime ? dt(order.finishTime) : '未完成') + '</dd>'
+            + '</dl>'
+            + (order.voidReason
+                ? '<div class="notice" style="margin-top:14px;">取消原因：' + esc(order.voidReason) + '</div>'
+                : '')
+            + actionHtml(order, isBuyer, isSeller)
+            + '</div>'
+            + '<div class="panel">'
+            + '<div class="panel-title"><h2>教材明细</h2></div>'
+            + linesHtml(order)
+            + '</div>';
+
+        const canReview = order.orderState === 3 && !order.reviewed;
+        return html + (canReview ? reviewHtml() : '');
+    }
+
+    // 统一的按钮动作处理：成功提示后重新加载订单
+    async function doAction(actionFn, successText) {
+        try {
+            await actionFn();
+            toast(successText, 'success');
+            loadOrder();
+        } catch (e) {
+            // 接口失败时公共脚本已经弹过提示
+        }
+    }
+
+    // 绑定操作按钮
+    function bindActions(order) {
+        const payBtn = document.getElementById('payBtn');
+        if (payBtn) {
+            payBtn.onclick = function () {
+                doAction(function () {
+                    return api.put('trades/' + order.id + '/pay');
+                }, '付款成功，请联系卖家约定面交');
+            };
+        }
+
+        const handoverBtn = document.getElementById('handoverBtn');
+        if (handoverBtn) {
+            handoverBtn.onclick = function () {
+                doAction(function () {
+                    return api.put('trades/' + order.id + '/handover');
+                }, '已标记交付，等待买家确认');
+            };
+        }
+
+        const finishBtn = document.getElementById('finishBtn');
+        if (finishBtn) {
+            finishBtn.onclick = function () {
+                doAction(function () {
+                    return api.put('trades/' + order.id + '/finish');
+                }, '交易完成，别忘了给对方评价');
+            };
+        }
+
+        const cancelBtn = document.getElementById('cancelBtn');
+        if (cancelBtn) {
+            cancelBtn.onclick = function () {
+                doAction(function () {
+                    return api.put('trades/' + order.id + '/cancel',
+                        {voidReason: cancelBtn.dataset.reason});
+                }, '订单已取消');
+            };
+        }
+
+        const submitReviewBtn = document.getElementById('submitReviewBtn');
+        if (submitReviewBtn) {
+            submitReviewBtn.onclick = async function () {
+                const starLevel = Number(document.getElementById('starLevel').value);
+                const reviewText = document.getElementById('reviewText').value.trim();
+                try {
+                    await api.post('reviews', {
+                        orderId: order.id,
+                        starLevel: starLevel,
+                        reviewText: reviewText
+                    });
+                    toast('评价已提交，谢谢你的反馈', 'success');
+                    loadOrder();
+                } catch (e) {
+                    // 已提示
+                }
+            };
+        }
+    }
+
+    // 加载订单详情
+    async function loadOrder() {
+        const box = document.getElementById('tradeBox');
+        try {
+            const order = await api.get('trades/' + orderId);
+            box.innerHTML = pageHtml(order);
+            bindActions(order);
+        } catch (e) {
+            box.innerHTML = emptyHtml('订单不存在，或者你没有权限查看');
+        }
+    }
+
+    (async function start() {
+        me = await renderHeader('my-trades');
+        // 订单信息只有登录后才能看
+        if (!requireLogin()) return;
+        if (!orderId) {
+            document.getElementById('tradeBox').innerHTML = emptyHtml('缺少订单编号');
+            return;
+        }
+        loadOrder();
+    })();
+</script>
+</body>
+</html>

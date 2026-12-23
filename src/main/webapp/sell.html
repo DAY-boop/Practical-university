@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>发布教材 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <section class="panel">
+        <div class="panel-title">
+            <h2 id="pageTitle">发布教材</h2>
+            <span class="muted">带 * 的项目必须填写</span>
+        </div>
+
+        <div class="notice">
+            请如实填写书况和价格，封面建议用实拍图，交易时在校内公共区域当面确认。
+        </div>
+
+        <div class="form-grid">
+            <div class="form-row full">
+                <label class="label" for="bookName">教材名称 *</label>
+                <input class="input" id="bookName" placeholder="例如：高等数学（第七版）上册">
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="subjectId">所属学科 *</label>
+                <select class="select" id="subjectId"></select>
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="writer">作者</label>
+                <input class="input" id="writer" placeholder="例如：同济大学数学系">
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="pressHouse">出版社</label>
+                <input class="input" id="pressHouse" placeholder="例如：高等教育出版社">
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="isbnCode">ISBN</label>
+                <input class="input" id="isbnCode" placeholder="书背面的 13 位编号">
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="printEdition">版次</label>
+                <input class="input" id="printEdition" placeholder="例如：第 7 版">
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="courseTitle">对应课程</label>
+                <input class="input" id="courseTitle" placeholder="例如：高等数学 A">
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="wearLevel">新旧程度</label>
+                <select class="select" id="wearLevel"></select>
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="listPrice">原价（元）</label>
+                <input class="input" id="listPrice" type="number" min="0" step="0.01" placeholder="例如：56.00">
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="salePrice">售价（元）*</label>
+                <input class="input" id="salePrice" type="number" min="0" step="0.01" placeholder="例如：18.00">
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="inventory">库存（本）</label>
+                <input class="input" id="inventory" type="number" min="1" step="1" value="1">
+            </div>
+
+            <div class="form-row">
+                <label class="label" for="coverFile">封面图片</label>
+                <input class="input" id="coverFile" type="file" accept="image/*">
+                <div class="hint">选择后会自动压缩上传，支持 jpg / png</div>
+                <!-- 上传成功后把返回的图片地址存在这个隐藏框里 -->
+                <input type="hidden" id="coverPath">
+            </div>
+
+            <div class="form-row">
+                <label class="label">封面预览</label>
+                <div id="coverPreview" class="muted">还没有上传封面</div>
+            </div>
+
+            <div class="form-row full">
+                <label class="label" for="introText">教材描述</label>
+                <textarea class="textarea" id="introText" placeholder="例如：只有前三章有少量笔记，没有缺页，可以当面看货"></textarea>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:10px;">
+            <button class="btn" id="submitBtn">提交</button>
+            <a class="btn btn-ghost" href="home.html">取消</a>
+        </div>
+    </section>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    // 有 id 就是编辑已有教材，没有 id 就是新发布
+    const bookId = param('id');
+
+    // 把教材对象回填到表单里
+    function fillForm(book) {
+        document.getElementById('bookName').value = book.bookName || '';
+        document.getElementById('subjectId').value = book.subjectId || '';
+        document.getElementById('writer').value = book.writer || '';
+        document.getElementById('pressHouse').value = book.pressHouse || '';
+        document.getElementById('isbnCode').value = book.isbnCode || '';
+        document.getElementById('printEdition').value = book.printEdition || '';
+        document.getElementById('courseTitle').value = book.courseTitle || '';
+        document.getElementById('wearLevel').value = book.wearLevel || 1;
+        document.getElementById('listPrice').value = book.listPrice || '';
+        document.getElementById('salePrice').value = book.salePrice || '';
+        document.getElementById('inventory').value = book.inventory || 1;
+        document.getElementById('introText').value = book.introText || '';
+        setCover(book.coverPath || '');
+    }
+
+    // 显示封面预览，同时记住图片地址
+    function setCover(path) {
+        document.getElementById('coverPath').value = path || '';
+        const box = document.getElementById('coverPreview');
+        if (path) {
+            box.innerHTML = '<img src="' + esc(path) + '" alt="封面预览" '
+                + 'style="width:120px; height:160px; object-fit:cover; border:1px solid #ddd; border-radius:4px;">';
+        } else {
+            box.innerHTML = '<span class="muted">还没有上传封面</span>';
+        }
+    }
+
+    // 选择图片后立即上传
+    async function onFileChange() {
+        const input = document.getElementById('coverFile');
+        const file = input.files && input.files[0];
+        if (!file) return;
+        try {
+            const path = await uploadImage(file);
+            setCover(path);
+            toast('封面上传成功', 'success');
+        } catch (e) {
+            // 上传失败 api 或 uploadImage 已经给过提示
+        }
+        input.value = '';
+    }
+
+    // 读取表单内容
+    function readForm() {
+        return {
+            subjectId: document.getElementById('subjectId').value,
+            bookName: document.getElementById('bookName').value.trim(),
+            writer: document.getElementById('writer').value.trim(),
+            pressHouse: document.getElementById('pressHouse').value.trim(),
+            isbnCode: document.getElementById('isbnCode').value.trim(),
+            printEdition: document.getElementById('printEdition').value.trim(),
+            courseTitle: document.getElementById('courseTitle').value.trim(),
+            wearLevel: document.getElementById('wearLevel').value,
+            listPrice: document.getElementById('listPrice').value,
+            salePrice: document.getElementById('salePrice').value,
+            inventory: document.getElementById('inventory').value,
+            coverPath: document.getElementById('coverPath').value,
+            introText: document.getElementById('introText').value.trim()
+        };
+    }
+
+    async function doSubmit() {
+        const form = readForm();
+        // 简单的前端校验
+        if (!form.bookName) {
+            toast('请填写教材名称', 'error');
+            return;
+        }
+        if (!form.subjectId) {
+            toast('请选择所属学科', 'error');
+            return;
+        }
+        if (form.salePrice === '' || Number(form.salePrice) < 0) {
+            toast('请填写正确的售价', 'error');
+            return;
+        }
+        if (form.inventory === '' || Number(form.inventory) < 1) {
+            toast('库存至少要 1 本', 'error');
+            return;
+        }
+
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;          // 防止重复提交
+        btn.textContent = '正在提交...';
+        try {
+            let book;
+            if (bookId) {
+                book = await api.put('textbooks/' + bookId, form);
+                toast('修改已保存', 'success');
+            } else {
+                book = await api.post('textbooks', form);
+                toast('发布成功', 'success');
+            }
+            location.href = 'detail.html?id=' + book.id;
+        } catch (e) {
+            // 失败时 api 已经弹过提示，这里恢复按钮
+            btn.disabled = false;
+            btn.textContent = '提交';
+        }
+    }
+
+    (async function start() {
+        const me = await renderHeader('sell');
+        if (!me) {
+            // 没有登录就先提示，再跳到登录页（带 back 参数，登录后回到本页）
+            toast('请先登录再发布教材', 'error');
+            setTimeout(function () {
+                location.href = 'signin.html?back=' + encodeURIComponent('sell.html');
+            }, 800);
+            return;
+        }
+
+        // 学科下拉
+        const subjects = await loadSubjects();
+        document.getElementById('subjectId').innerHTML = subjectOptionsHtml(subjects, '');
+        // 新旧程度下拉
+        document.getElementById('wearLevel').innerHTML = wearOptionsHtml(1);
+
+        if (bookId) {
+            document.getElementById('pageTitle').textContent = '编辑教材';
+            try {
+                const book = await api.get('textbooks/' + bookId);
+                fillForm(book);
+            } catch (e) {
+                toast('教材读取失败', 'error');
+            }
+        }
+
+        document.getElementById('coverFile').onchange = onFileChange;
+        document.getElementById('submitBtn').onclick = doSubmit;
+    })();
+</script>
+</body>
+</html>

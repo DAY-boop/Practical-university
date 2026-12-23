@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>教材详情 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <div id="detailBox">
+        <div class="empty">正在加载教材信息...</div>
+    </div>
+
+    <section class="panel" id="reviewPanel" style="display:none;">
+        <div class="panel-title">
+            <h2>同学评价</h2>
+            <span class="muted" id="reviewSummary"></span>
+        </div>
+        <div id="reviewList"></div>
+    </section>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    let bookId = param('id');
+    let me = null;
+    let book = null;
+
+    function detailHtml(data) {
+        const ownerActions = me && me.id === data.ownerId
+            ? '<a class="btn btn-ghost" href="sell.html?id=' + data.id + '">编辑教材</a>'
+            : '';
+        const bookmarkText = data.bookmarked ? '取消收藏' : '加入收藏';
+        const buyDisabled = data.shelfState !== 1 || data.inventory <= 0;
+        const buyText = data.shelfState !== 1 ? (data.shelfState === 2 ? '已下架' : '已售罄') : '立即下单';
+
+        return '<div class="detail-layout">'
+            + '<div><div class="detail-cover">' + coverHtml(data.coverPath, data.bookName) + '</div>'
+            + '<div class="panel" style="margin-top:16px;">'
+            + '<div class="muted">卖家</div>'
+            + '<div style="display:flex; align-items:center; gap:10px; margin-top:8px;">'
+            + (data.ownerAvatar ? '<img class="avatar" src="' + esc(data.ownerAvatar) + '" alt="">' : '<span class="avatar"></span>')
+            + '<div><b>' + esc(data.ownerName || '同学') + '</b><div class="muted">'
+            + esc(data.campusArea || '校内交易') + '</div></div></div>'
+            + '</div></div>'
+            + '<div class="panel">'
+            + '<div class="panel-title"><h1 style="font-size:22px;">' + esc(data.bookName) + '</h1>'
+            + '<span class="badge' + (data.shelfState === 1 ? ' badge-ok' : ' badge-gray') + '">'
+            + esc(data.shelfLabel) + '</span></div>'
+            + '<div class="detail-price">' + money(data.salePrice)
+            + (data.listPrice ? '<small>原价 ' + money(data.listPrice) + '</small>' : '')
+            + '<span class="muted" style="font-size:13px; margin-left:10px;">库存 ' + data.inventory + ' 本</span></div>'
+            + '<dl class="info-list">'
+            + '<dt>作者</dt><dd>' + esc(data.writer || '-') + '</dd>'
+            + '<dt>出版社</dt><dd>' + esc(data.pressHouse || '-') + '</dd>'
+            + '<dt>版次</dt><dd>' + esc(data.printEdition || '-') + '</dd>'
+            + '<dt>ISBN</dt><dd>' + esc(data.isbnCode || '-') + '</dd>'
+            + '<dt>对应课程</dt><dd>' + esc(data.courseTitle || '-') + '</dd>'
+            + '<dt>学科</dt><dd>' + esc(data.subjectName || '未分类') + '</dd>'
+            + '<dt>新旧程度</dt><dd>' + esc(data.wearLabel) + '</dd>'
+            + '<dt>浏览</dt><dd>' + data.browseCount + ' 次</dd>'
+            + '<dt>发布时间</dt><dd>' + dt(data.createTime) + '</dd>'
+            + '</dl>'
+            + '<div class="notice" style="margin-top:16px;">'
+            + esc(data.introText || '卖家没有填写详细描述，可以在下单时留言询问。')
+            + '</div>'
+            + '<div style="display:flex; gap:10px; margin-top:16px;">'
+            + '<button class="btn" id="buyBtn"' + (buyDisabled ? ' disabled' : '') + '>' + buyText + '</button>'
+            + '<button class="btn btn-ghost" id="bookmarkBtn">' + bookmarkText + '</button>'
+            + ownerActions
+            + '</div>'
+            + '<div id="orderArea" style="margin-top:18px;"></div>'
+            + '</div></div>';
+    }
+
+    function orderFormHtml() {
+        return '<div class="panel" style="background:#fdf9ef;">'
+            + '<div class="panel-title"><h3>填写交易信息</h3></div>'
+            + '<div class="form-grid">'
+            + '<div class="form-row"><label class="label">购买数量</label>'
+            + '<input class="input" id="quantity" type="number" min="1" max="' + book.inventory + '" value="1"></div>'
+            + '<div class="form-row"><label class="label">面交地点</label>'
+            + '<input class="input" id="meetSpot" placeholder="例如：图书馆一楼大厅"></div>'
+            + '<div class="form-row full"><label class="label">联系方式（必填）</label>'
+            + '<input class="input" id="contactInfo" placeholder="手机号或微信号" value="'
+            + (me ? esc(me.mobile || '') : '') + '"></div>'
+            + '<div class="form-row full"><label class="label">给卖家留言</label>'
+            + '<textarea class="textarea" id="buyerNote" placeholder="例如：周三下午方便面交"></textarea></div>'
+            + '</div>'
+            + '<button class="btn" id="submitOrderBtn">提交订单</button>'
+            + '<button class="btn btn-ghost" id="closeOrderBtn" style="margin-left:8px;">取消</button>'
+            + '</div>';
+    }
+
+    async function loadDetail() {
+        try {
+            book = await api.get('textbooks/' + bookId);
+        } catch (e) {
+            document.getElementById('detailBox').innerHTML = emptyHtml('教材不存在或已下架');
+            return;
+        }
+        document.getElementById('detailBox').innerHTML = detailHtml(book);
+        bindDetailEvents();
+        if (book.reviewCount > 0) {
+            loadReviews();
+        }
+    }
+
+    function bindDetailEvents() {
+        document.getElementById('bookmarkBtn').onclick = async function () {
+            if (!requireLogin()) return;
+            try {
+                if (book.bookmarked) {
+                    await api.del('bookmarks/' + book.id);
+                    toast('已取消收藏', 'success');
+                } else {
+                    await api.post('bookmarks/' + book.id);
+                    toast('已加入收藏', 'success');
+                }
+                loadDetail();
+            } catch (e) {
+                // 请求失败时 request 已经提示
+            }
+        };
+
+        const buyBtn = document.getElementById('buyBtn');
+        if (buyBtn && !buyBtn.disabled) {
+            buyBtn.onclick = function () {
+                if (!requireLogin()) return;
+                const area = document.getElementById('orderArea');
+                area.innerHTML = orderFormHtml();
+                document.getElementById('closeOrderBtn').onclick = function () {
+                    area.innerHTML = '';
+                };
+                document.getElementById('submitOrderBtn').onclick = submitOrder;
+            };
+        }
+    }
+
+    async function submitOrder() {
+        const quantity = Number(document.getElementById('quantity').value || 0);
+        const meetSpot = document.getElementById('meetSpot').value.trim();
+        const contactInfo = document.getElementById('contactInfo').value.trim();
+        const buyerNote = document.getElementById('buyerNote').value.trim();
+        if (!contactInfo) {
+            toast('请填写联系方式', 'error');
+            return;
+        }
+        try {
+            const order = await api.post('trades', {
+                textbookId: book.id,
+                quantity: quantity,
+                meetSpot: meetSpot,
+                contactInfo: contactInfo,
+                buyerNote: buyerNote
+            });
+            toast('下单成功，请完成付款', 'success');
+            setTimeout(function () {
+                location.href = 'trade.html?id=' + order.id;
+            }, 700);
+        } catch (e) {
+            // 已提示
+        }
+    }
+
+    async function loadReviews() {
+        document.getElementById('reviewPanel').style.display = 'block';
+        document.getElementById('reviewSummary').textContent =
+            '平均 ' + Number(book.avgStar || 0).toFixed(1) + ' 星 / 共 ' + book.reviewCount + ' 条';
+        try {
+            const reviews = await api.get('reviews', {textbookId: book.id});
+            const list = document.getElementById('reviewList');
+            if (!reviews.length) {
+                list.innerHTML = emptyHtml('还没有评价，完成交易后可以来写一条');
+                return;
+            }
+            list.innerHTML = reviews.map(function (review) {
+                return '<div style="padding:12px 0; border-bottom:1px dashed #ded2ba;">'
+                    + '<div style="display:flex; justify-content:space-between;">'
+                    + '<b>' + esc(review.writerName || '匿名同学') + '</b>'
+                    + '<span class="muted">' + dt(review.createTime) + '</span></div>'
+                    + '<div>' + starsHtml(review.starLevel) + '</div>'
+                    + '<div>' + esc(review.reviewText || '这位同学没有留下文字评价') + '</div>'
+                    + '</div>';
+            }).join('');
+        } catch (e) {
+            document.getElementById('reviewList').innerHTML = emptyHtml('评价加载失败');
+        }
+    }
+
+    (async function start() {
+        me = await renderHeader('home');
+        if (!bookId) {
+            document.getElementById('detailBox').innerHTML = emptyHtml('缺少教材编号');
+            return;
+        }
+        await loadDetail();
+    })();
+</script>
+</body>
+</html>

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>教材求购 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <section class="panel">
+        <div class="panel-title">
+            <h2>教材求购广场</h2>
+            <button class="btn btn-sm" id="openWishBtn">发布求购</button>
+        </div>
+        <div style="display:flex; gap:8px;">
+            <input class="input" id="wishKeyword" placeholder="搜书名 / 作者 / 课程">
+            <button class="btn" id="searchWishBtn">搜索</button>
+        </div>
+        <div class="hint">找不到想买的教材？在这里写下需求，有书的同学会联系你。</div>
+    </section>
+
+    <!-- 发布求购表单，默认隐藏 -->
+    <section class="panel" id="wishFormPanel" style="display:none;">
+        <div class="panel-title">
+            <h3>发布求购信息</h3>
+            <span class="muted">教材名称和联系方式必填</span>
+        </div>
+        <div class="form-grid">
+            <div class="form-row">
+                <label class="label" for="wishSubject">学科</label>
+                <select class="select" id="wishSubject"></select>
+            </div>
+            <div class="form-row">
+                <label class="label" for="wishBookName">教材名称</label>
+                <input class="input" id="wishBookName" placeholder="例如：高等数学（上册）">
+            </div>
+            <div class="form-row">
+                <label class="label" for="wishWriter">作者</label>
+                <input class="input" id="wishWriter" placeholder="例如：同济大学数学系">
+            </div>
+            <div class="form-row">
+                <label class="label" for="wishPress">出版社</label>
+                <input class="input" id="wishPress" placeholder="例如：高等教育出版社">
+            </div>
+            <div class="form-row">
+                <label class="label" for="wishCourse">对应课程</label>
+                <input class="input" id="wishCourse" placeholder="例如：高等数学 A">
+            </div>
+            <div class="form-row">
+                <label class="label" for="wishPrice">期望价格（元）</label>
+                <input class="input" id="wishPrice" type="number" min="0" step="0.01" placeholder="例如：20">
+            </div>
+            <div class="form-row">
+                <label class="label" for="wishWear">可接受的新旧程度</label>
+                <select class="select" id="wishWear"></select>
+            </div>
+            <div class="form-row">
+                <label class="label" for="wishCampus">所在校区</label>
+                <input class="input" id="wishCampus" placeholder="例如：东校区">
+            </div>
+            <div class="form-row full">
+                <label class="label" for="wishContact">联系方式</label>
+                <input class="input" id="wishContact" placeholder="手机号或微信号">
+            </div>
+            <div class="form-row full">
+                <label class="label" for="wishDetail">详细说明</label>
+                <textarea class="textarea" id="wishDetail" placeholder="例如：希望有少量笔记，能接受轻微磨损"></textarea>
+            </div>
+        </div>
+        <button class="btn" id="submitWishBtn">提交求购</button>
+        <button class="btn btn-ghost" id="cancelWishBtn" style="margin-left:8px;">收起</button>
+    </section>
+
+    <div class="tabs">
+        <button class="tab active" data-tab="plaza">求购广场</button>
+        <button class="tab" data-tab="mine">我的求购</button>
+    </div>
+
+    <div id="wishList">
+        <div class="empty">正在加载求购信息...</div>
+    </div>
+    <div class="pager" id="pager"></div>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    // tab：plaza 求购广场 / mine 我的求购
+    const state = {tab: 'plaza', keyword: '', page: 1, size: 10};
+    let me = null;
+
+    // 求购状态 -> 徽标（0 求购中 / 1 已买到 / 2 已关闭）
+    function wishBadge(wish) {
+        const text = esc(wish.wishStateLabel || '');
+        if (wish.wishState === 0) return '<span class="badge badge-ok">' + (text || '求购中') + '</span>';
+        if (wish.wishState === 1) return '<span class="badge badge-warn">' + (text || '已买到') + '</span>';
+        if (wish.wishState === 2) return '<span class="badge badge-gray">' + (text || '已关闭') + '</span>';
+        return '<span class="badge">' + (text || '未知') + '</span>';
+    }
+
+    // 一条求购信息渲染成一张卡片
+    function wishCardHtml(wish, isMine) {
+        // 游客看不到联系方式
+        const contact = wish.contactInfo ? esc(wish.contactInfo) : '<span class="muted">登录后可见</span>';
+        const price = wish.expectPrice ? '¥' + money(wish.expectPrice) : '面议';
+        // 只有自己的、还在求购中的信息才能操作
+        const actions = isMine && wish.wishState === 0
+            ? '<div style="margin-top:10px;">'
+            + '<button class="btn btn-sm btn-ghost" data-id="' + wish.id + '" data-state="1">标记已买到</button>'
+            + '<button class="btn btn-sm btn-danger" data-id="' + wish.id + '" data-state="2"'
+            + ' style="margin-left:8px;">关闭</button>'
+            + '</div>'
+            : '';
+
+        return '<div class="panel">'
+            + '<div class="panel-title"><h3>' + esc(wish.bookName) + '</h3>' + wishBadge(wish) + '</div>'
+            + '<div class="muted">学科：' + esc(wish.subjectName || '未分类')
+            + ' · 期望价格：' + price
+            + ' · 新旧要求：' + esc(wish.wearLabel || '不限') + '</div>'
+            + '<div style="margin-top:8px;">' + esc(wish.detailText || '这位同学没有填写详细说明') + '</div>'
+            + '<div class="muted" style="margin-top:8px;">发布人：' + esc(wish.memberName || '同学')
+            + ' · 校区：' + esc(wish.campusArea || '校内')
+            + ' · 发布时间：' + dt(wish.createTime) + '</div>'
+            + '<div class="muted" style="margin-top:4px;">联系方式：' + contact + '</div>'
+            + actions
+            + '</div>';
+    }
+
+    // 绑定「标记已买到」「关闭」按钮
+    function bindWishButtons(holder) {
+        holder.querySelectorAll('button[data-state]').forEach(function (btn) {
+            btn.onclick = async function () {
+                const targetState = Number(btn.dataset.state);
+                try {
+                    await api.put('wishes/' + btn.dataset.id + '/state', {wishState: targetState});
+                    toast(targetState === 1 ? '已标记为买到' : '求购信息已关闭', 'success');
+                    loadWishes();
+                } catch (e) {
+                    // 接口失败时公共脚本已经提示
+                }
+            };
+        });
+    }
+
+    // 加载列表：广场或我的求购
+    async function loadWishes() {
+        const holder = document.getElementById('wishList');
+        holder.innerHTML = '<div class="empty">正在加载求购信息...</div>';
+        try {
+            let data;
+            if (state.tab === 'mine') {
+                data = await api.get('wishes/mine', {page: state.page, size: state.size});
+            } else {
+                data = await api.get('wishes',
+                    {keyword: state.keyword, page: state.page, size: state.size});
+            }
+
+            if (!data.records || data.records.length === 0) {
+                holder.innerHTML = emptyHtml(state.tab === 'mine'
+                    ? '你还没有发布求购信息'
+                    : '没有找到求购信息，换个关键字试试');
+            } else {
+                holder.innerHTML = data.records.map(function (wish) {
+                    return wishCardHtml(wish, state.tab === 'mine');
+                }).join('');
+                bindWishButtons(holder);
+            }
+            bindPager(document.getElementById('pager'), data, function (page) {
+                state.page = page;
+                loadWishes();
+                window.scrollTo({top: 0, behavior: 'smooth'});
+            });
+        } catch (e) {
+            holder.innerHTML = emptyHtml('加载失败，请稍后重试');
+        }
+    }
+
+    // 切换 tab，我的求购需要登录
+    function switchTab(key) {
+        if (key === 'mine' && !me) {
+            toast('请先登录后再查看我的求购', 'error');
+            setTimeout(function () {
+                location.href = 'signin.html?back=' + encodeURIComponent(location.pathname + location.search);
+            }, 800);
+            return;
+        }
+        state.tab = key;
+        state.page = 1;
+        document.querySelectorAll('.tab').forEach(function (tab) {
+            tab.classList.toggle('active', tab.dataset.tab === key);
+        });
+        loadWishes();
+    }
+
+    // 提交求购
+    async function submitWish() {
+        const bookName = document.getElementById('wishBookName').value.trim();
+        const contactInfo = document.getElementById('wishContact').value.trim();
+        if (!bookName) {
+            toast('请填写想求购的教材名称', 'error');
+            return;
+        }
+        if (!contactInfo) {
+            toast('请填写联系方式，方便同学联系你', 'error');
+            return;
+        }
+
+        const subjectId = document.getElementById('wishSubject').value;
+        const priceText = document.getElementById('wishPrice').value;
+
+        try {
+            await api.post('wishes', {
+                subjectId: subjectId ? Number(subjectId) : null,
+                bookName: bookName,
+                writer: document.getElementById('wishWriter').value.trim(),
+                pressHouse: document.getElementById('wishPress').value.trim(),
+                courseTitle: document.getElementById('wishCourse').value.trim(),
+                expectPrice: priceText ? Number(priceText) : null,
+                wearLevel: Number(document.getElementById('wishWear').value),
+                detailText: document.getElementById('wishDetail').value.trim(),
+                contactInfo: contactInfo,
+                campusArea: document.getElementById('wishCampus').value.trim()
+            });
+            toast('求购信息已发布', 'success');
+            document.getElementById('wishFormPanel').style.display = 'none';
+            state.tab = 'plaza';
+            state.page = 1;
+            document.querySelectorAll('.tab').forEach(function (tab) {
+                tab.classList.toggle('active', tab.dataset.tab === 'plaza');
+            });
+            loadWishes();
+        } catch (e) {
+            // 已提示
+        }
+    }
+
+    (async function start() {
+        me = await renderHeader('wishes');
+
+        // 学科下拉与新旧程度下拉
+        const subjects = await loadSubjects();
+        document.getElementById('wishSubject').innerHTML = subjectOptionsHtml(subjects, '');
+        document.getElementById('wishWear').innerHTML = wearOptionsHtml('');
+
+        // 搜索
+        document.getElementById('searchWishBtn').onclick = function () {
+            state.keyword = document.getElementById('wishKeyword').value.trim();
+            state.page = 1;
+            if (state.tab !== 'plaza') {
+                state.tab = 'plaza';
+                document.querySelectorAll('.tab').forEach(function (tab) {
+                    tab.classList.toggle('active', tab.dataset.tab === 'plaza');
+                });
+            }
+            loadWishes();
+        };
+        document.getElementById('wishKeyword').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                document.getElementById('searchWishBtn').click();
+            }
+        });
+
+        // 展开 / 收起发布表单
+        document.getElementById('openWishBtn').onclick = function () {
+            if (!me) {
+                toast('请先登录后再发布求购', 'error');
+                setTimeout(function () {
+                    location.href = 'signin.html?back='
+                        + encodeURIComponent(location.pathname + location.search);
+                }, 800);
+                return;
+            }
+            document.getElementById('wishFormPanel').style.display = 'block';
+            document.getElementById('wishBookName').focus();
+        };
+        document.getElementById('cancelWishBtn').onclick = function () {
+            document.getElementById('wishFormPanel').style.display = 'none';
+        };
+        document.getElementById('submitWishBtn').onclick = submitWish;
+
+        // tab 切换
+        document.querySelectorAll('.tab').forEach(function (tab) {
+            tab.onclick = function () {
+                switchTab(tab.dataset.tab);
+            };
+        });
+
+        loadWishes();
+    })();
+</script>
+</body>
+</html>

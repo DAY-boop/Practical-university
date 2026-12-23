@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的收藏 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <div class="panel-title" style="border:none; padding:0; margin-bottom:14px;">
+        <h2>我的收藏</h2>
+        <a class="btn btn-ghost btn-sm" href="home.html">去教材市场看看</a>
+    </div>
+
+    <div class="book-grid" id="bookGrid">
+        <div class="empty">正在加载收藏...</div>
+    </div>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    // 收藏的教材卡片：bookCard 本身是 <a>，所以外面套一层 div 再放取消按钮
+    function bookmarkCellHtml(book) {
+        return '<div style="display:flex; flex-direction:column;">'
+            + bookCard(book)
+            + '<button class="btn btn-sm btn-ghost btn-block" data-book-id="' + book.id + '"'
+            + ' style="margin-top:8px;">取消收藏</button>'
+            + '</div>';
+    }
+
+    // 绑定每个「取消收藏」按钮
+    function bindRemoveButtons(grid) {
+        grid.querySelectorAll('button[data-book-id]').forEach(function (btn) {
+            btn.onclick = async function () {
+                try {
+                    await api.del('bookmarks/' + btn.dataset.bookId);
+                    toast('已取消收藏', 'success');
+                    loadBookmarks();
+                } catch (e) {
+                    // 接口失败时公共脚本已经提示
+                }
+            };
+        });
+    }
+
+    // 加载收藏列表
+    async function loadBookmarks() {
+        const grid = document.getElementById('bookGrid');
+        grid.innerHTML = '<div class="empty">正在加载收藏...</div>';
+        try {
+            const books = await api.get('bookmarks');
+            if (!books || books.length === 0) {
+                grid.innerHTML = emptyHtml('还没有收藏教材，去教材市场挑几本吧');
+                return;
+            }
+            grid.innerHTML = books.map(bookmarkCellHtml).join('');
+            bindRemoveButtons(grid);
+        } catch (e) {
+            grid.innerHTML = emptyHtml('加载失败，请稍后重试');
+        }
+    }
+
+    (async function start() {
+        await renderHeader('bookmarks');
+        // 收藏是个人数据，未登录先去登录
+        if (!requireLogin()) return;
+        loadBookmarks();
+    })();
+</script>
+</body>
+</html>

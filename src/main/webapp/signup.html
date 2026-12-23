@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>注册 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <!-- 注册卡片 -->
+    <section class="panel" style="width:460px; max-width:100%; margin:40px auto;">
+        <div class="panel-title">
+            <h2>注册校园书市账号</h2>
+            <span class="muted">校内同学之间交易更放心</span>
+        </div>
+
+        <div class="form-row">
+            <label class="label" for="loginName">登录账号</label>
+            <input class="input" id="loginName" placeholder="4-20 位字母、数字或下划线">
+            <div class="hint">登录时使用，注册后不能修改</div>
+        </div>
+
+        <div class="form-row">
+            <label class="label" for="password">登录密码</label>
+            <input class="input" id="password" type="password" placeholder="6-20 位密码" autocomplete="new-password">
+        </div>
+
+        <div class="form-row">
+            <label class="label" for="displayName">昵称</label>
+            <input class="input" id="displayName" placeholder="同学看到的称呼，例如：小林">
+        </div>
+
+        <div class="form-row">
+            <label class="label" for="mobile">手机号</label>
+            <input class="input" id="mobile" placeholder="方便买家联系你">
+        </div>
+
+        <div class="form-row">
+            <label class="label" for="campusArea">所在校区</label>
+            <select class="select" id="campusArea">
+                <option value="东校区">东校区</option>
+                <option value="西校区">西校区</option>
+                <option value="南校区">南校区</option>
+                <option value="北校区">北校区</option>
+            </select>
+        </div>
+
+        <button class="btn btn-block" id="registerBtn">注册并登录</button>
+
+        <p class="muted center" style="margin-top:16px;">
+            已经有账号了？<a href="signin.html">去登录</a>
+        </p>
+    </section>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    async function doRegister() {
+        const loginName = document.getElementById('loginName').value.trim();
+        const password = document.getElementById('password').value;
+        const displayName = document.getElementById('displayName').value.trim();
+        const mobile = document.getElementById('mobile').value.trim();
+        const campusArea = document.getElementById('campusArea').value;
+
+        // 先做前端校验，减少无意义的请求
+        if (!/^[A-Za-z0-9_]{4,20}$/.test(loginName)) {
+            toast('登录账号需要 4-20 位字母、数字或下划线', 'error');
+            return;
+        }
+        if (password.length < 6 || password.length > 20) {
+            toast('密码长度需要在 6 到 20 位之间', 'error');
+            return;
+        }
+        if (!displayName) {
+            toast('请填写昵称', 'error');
+            return;
+        }
+        if (!mobile) {
+            toast('请填写手机号', 'error');
+            return;
+        }
+
+        const btn = document.getElementById('registerBtn');
+        btn.disabled = true;          // 防止重复提交
+        btn.textContent = '正在注册...';
+        try {
+            // 注册成功后后端会直接建立登录状态，所以这里不用再调登录接口
+            await api.post('session/register', {
+                loginName: loginName,
+                password: password,
+                displayName: displayName,
+                mobile: mobile,
+                campusArea: campusArea
+            });
+            toast('注册成功，正在进入校园书市', 'success');
+            location.href = 'home.html';
+        } catch (e) {
+            // 失败时 api 已经弹过提示，这里恢复按钮即可
+            btn.disabled = false;
+            btn.textContent = '注册并登录';
+        }
+    }
+
+    (async function start() {
+        const me = await renderHeader('');
+        if (me) {
+            // 已经登录就不用注册了
+            location.replace('home.html');
+            return;
+        }
+        document.getElementById('registerBtn').onclick = doRegister;
+    })();
+</script>
+</body>
+</html>

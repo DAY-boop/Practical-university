@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人中心 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <div class="market-layout">
+        <!-- 左边：会员基本信息 -->
+        <aside class="panel" id="profileBox">
+            <div class="empty">正在加载个人信息...</div>
+        </aside>
+
+        <!-- 右边：资料 / 密码 / 评价 三个标签页 -->
+        <section class="panel">
+            <div class="tabs">
+                <button class="tab active" data-tab="profile">资料修改</button>
+                <button class="tab" data-tab="password">修改密码</button>
+                <button class="tab" data-tab="reviews">我的评价</button>
+            </div>
+
+            <section id="tab-profile">
+                <div class="form-grid">
+                    <div class="form-row">
+                        <label class="label" for="displayName">昵称</label>
+                        <input class="input" id="displayName" placeholder="同学看到的称呼">
+                    </div>
+
+                    <div class="form-row">
+                        <label class="label" for="mobile">手机号</label>
+                        <input class="input" id="mobile" placeholder="方便交易联系">
+                    </div>
+
+                    <div class="form-row">
+                        <label class="label" for="campusArea">所在校区</label>
+                        <select class="select" id="campusArea">
+                            <option value="东校区">东校区</option>
+                            <option value="西校区">西校区</option>
+                            <option value="南校区">南校区</option>
+                            <option value="北校区">北校区</option>
+                        </select>
+                    </div>
+
+                    <div class="form-row">
+                        <label class="label" for="avatarFile">头像</label>
+                        <input class="input" id="avatarFile" type="file" accept="image/*">
+                        <div class="hint">选择后会自动压缩上传</div>
+                        <!-- 上传成功后把图片地址存在这里 -->
+                        <input type="hidden" id="avatarPath">
+                    </div>
+
+                    <div class="form-row full">
+                        <label class="label">头像预览</label>
+                        <div id="avatarPreview"></div>
+                    </div>
+                </div>
+
+                <button class="btn" id="saveProfileBtn">保存资料</button>
+            </section>
+
+            <section id="tab-password" style="display:none;">
+                <div class="form-row">
+                    <label class="label" for="oldPassword">原密码</label>
+                    <input class="input" id="oldPassword" type="password" autocomplete="current-password">
+                </div>
+
+                <div class="form-row">
+                    <label class="label" for="newPassword">新密码</label>
+                    <input class="input" id="newPassword" type="password" placeholder="6-20 位" autocomplete="new-password">
+                </div>
+
+                <div class="form-row">
+                    <label class="label" for="confirmPassword">确认新密码</label>
+                    <input class="input" id="confirmPassword" type="password" placeholder="再输入一次新密码" autocomplete="new-password">
+                </div>
+
+                <button class="btn" id="savePasswordBtn">修改密码</button>
+            </section>
+
+            <section id="tab-reviews" style="display:none;">
+                <div id="reviewList"><div class="empty">正在加载评价...</div></div>
+            </section>
+        </section>
+    </div>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    let me = null;              // 当前会员对象
+    let reviewsLoaded = false;  // 评价只在第一次点开时加载
+
+    /** 头像：有图片显示图片，没有就用昵称首字 */
+    function avatarHtml(size, avatarPath, displayName) {
+        const cls = size === 'lg' ? 'avatar avatar-lg' : 'avatar';
+        if (avatarPath) {
+            return '<img class="' + cls + '" src="' + esc(avatarPath) + '" alt="头像">';
+        }
+        const first = (displayName || '同学').substring(0, 1);
+        return '<div class="' + cls + '" style="display:inline-flex; align-items:center; '
+            + 'justify-content:center; font-size:' + (size === 'lg' ? '30px' : '16px') + ';">'
+            + esc(first) + '</div>';
+    }
+
+    /** 渲染左侧会员信息 */
+    function renderProfile() {
+        const box = document.getElementById('profileBox');
+        box.innerHTML = '<div class="panel-title"><h3>我的资料</h3></div>'
+            + '<div class="center">'
+            + avatarHtml('lg', me.avatarPath, me.displayName)
+            + '<h3 style="margin:10px 0 4px;">' + esc(me.displayName) + '</h3>'
+            + '<div class="muted">' + esc(me.roleLabel || '会员') + '</div>'
+            + '</div>'
+            + '<dl class="info-list" style="margin-top:14px;">'
+            + '<dt>登录账号</dt><dd>' + esc(me.loginName) + '</dd>'
+            + '<dt>信用分</dt><dd>' + esc(me.creditPoints) + '</dd>'
+            + '<dt>注册时间</dt><dd>' + dt(me.joinTime) + '</dd>'
+            + '</dl>';
+
+        // 把当前资料填进右边的表单
+        document.getElementById('displayName').value = me.displayName || '';
+        document.getElementById('mobile').value = me.mobile || '';
+        document.getElementById('campusArea').value = me.campusArea || '东校区';
+        setAvatar(me.avatarPath || '');
+    }
+
+    /** 头像预览 + 记住地址 */
+    function setAvatar(path) {
+        document.getElementById('avatarPath').value = path || '';
+        const box = document.getElementById('avatarPreview');
+        box.innerHTML = avatarHtml('lg', path, me ? me.displayName : '同学');
+    }
+
+    /** 切换标签页 */
+    function switchTab(key) {
+        document.querySelectorAll('.tab').forEach(function (btn) {
+            btn.classList.toggle('active', btn.dataset.tab === key);
+        });
+        document.getElementById('tab-profile').style.display = key === 'profile' ? '' : 'none';
+        document.getElementById('tab-password').style.display = key === 'password' ? '' : 'none';
+        document.getElementById('tab-reviews').style.display = key === 'reviews' ? '' : 'none';
+        if (key === 'reviews' && !reviewsLoaded) {
+            loadReviews();
+        }
+    }
+
+    /** 选择头像后立即上传 */
+    async function onAvatarChange() {
+        const input = document.getElementById('avatarFile');
+        const file = input.files && input.files[0];
+        if (!file) return;
+        try {
+            const path = await uploadImage(file);
+            setAvatar(path);
+            toast('头像上传成功，记得点保存', 'success');
+        } catch (e) {
+            // 上传失败已经有提示
+        }
+        input.value = '';
+    }
+
+    /** 保存资料 */
+    async function saveProfile() {
+        const displayName = document.getElementById('displayName').value.trim();
+        if (!displayName) {
+            toast('请填写昵称', 'error');
+            return;
+        }
+
+        const btn = document.getElementById('saveProfileBtn');
+        btn.disabled = true;
+        btn.textContent = '正在保存...';
+        try {
+            me = await api.put('session/profile', {
+                displayName: displayName,
+                mobile: document.getElementById('mobile').value.trim(),
+                campusArea: document.getElementById('campusArea').value,
+                avatarPath: document.getElementById('avatarPath').value
+            });
+            renderProfile();
+            toast('资料已更新', 'success');
+            await renderHeader('');   // 顶部导航里的昵称也要跟着变
+        } catch (e) {
+            // 失败时 api 已经弹过提示
+        }
+        btn.disabled = false;
+        btn.textContent = '保存资料';
+    }
+
+    /** 修改密码 */
+    async function savePassword() {
+        const oldPassword = document.getElementById('oldPassword').value;
+        const newPassword = document.getElementById('newPassword').value;
+        const confirmPassword = document.getElementById('confirmPassword').value;
+
+        if (!oldPassword) {
+            toast('请填写原密码', 'error');
+            return;
+        }
+        if (newPassword.length < 6 || newPassword.length > 20) {
+            toast('新密码长度需要在 6 到 20 位之间', 'error');
+            return;
+        }
+        if (newPassword !== confirmPassword) {
+            toast('两次输入的新密码不一致', 'error');
+            return;
+        }
+
+        const btn = document.getElementById('savePasswordBtn');
+        btn.disabled = true;
+        btn.textContent = '正在修改...';
+        try {
+            await api.put('session/password', {
+                oldPassword: oldPassword,
+                newPassword: newPassword
+            });
+            toast('密码修改成功', 'success');
+            document.getElementById('oldPassword').value = '';
+            document.getElementById('newPassword').value = '';
+            document.getElementById('confirmPassword').value = '';
+        } catch (e) {
+            // 失败时 api 已经弹过提示
+        }
+        btn.disabled = false;
+        btn.textContent = '修改密码';
+    }
+
+    /** 加载我写过的评价 */
+    async function loadReviews() {
+        const list = document.getElementById('reviewList');
+        try {
+            const rows = await api.get('reviews/mine');
+            reviewsLoaded = true;
+            if (!rows || rows.length === 0) {
+                list.innerHTML = emptyHtml('你还没有写过评价');
+                return;
+            }
+            list.innerHTML = rows.map(function (item) {
+                return '<div style="padding:12px 0; border-bottom:1px dashed #ddd;">'
+                    + '<div style="display:flex; justify-content:space-between; align-items:center;">'
+                    + '<b>' + esc(item.bookName || '未知教材') + '</b>'
+                    + starsHtml(item.starLevel)
+                    + '</div>'
+                    + '<div class="muted" style="margin:4px 0;">评价对象：'
+                    + esc(item.targetName || '-') + ' · ' + dt(item.createTime) + '</div>'
+                    + '<div>' + esc(item.reviewText || '') + '</div>'
+                    + '</div>';
+            }).join('');
+        } catch (e) {
+            list.innerHTML = emptyHtml('评价加载失败，请稍后重试');
+        }
+    }
+
+    (async function start() {
+        me = await renderHeader('');
+        if (!me) {
+            toast('请先登录再查看个人中心', 'error');
+            setTimeout(function () {
+                location.href = 'signin.html?back=' + encodeURIComponent('account.html');
+            }, 800);
+            return;
+        }
+
+        renderProfile();
+
+        document.querySelectorAll('.tab').forEach(function (btn) {
+            btn.onclick = function () {
+                switchTab(btn.dataset.tab);
+            };
+        });
+        document.getElementById('avatarFile').onchange = onAvatarChange;
+        document.getElementById('saveProfileBtn').onclick = saveProfile;
+        document.getElementById('savePasswordBtn').onclick = savePassword;
+    })();
+</script>
+</body>
+</html>

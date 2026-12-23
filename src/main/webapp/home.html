@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>教材市场 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <section class="hero">
+        <h1>把用过的教材，交给下一位同学</h1>
+        <p>教材循环使用，省钱也环保。校内当面交易，付款前先看清书况再决定。</p>
+    </section>
+
+    <div class="market-layout">
+        <aside class="panel filters">
+            <div class="panel-title"><h3>筛选条件</h3></div>
+
+            <div class="filter-group">
+                <label class="label" for="keyword">关键字</label>
+                <input class="input" id="keyword" placeholder="书名 / 作者 / 课程">
+            </div>
+
+            <div class="filter-group">
+                <h3>学科</h3>
+                <div class="chip-list" id="subjectChips"></div>
+            </div>
+
+            <div class="filter-group">
+                <h3>新旧程度</h3>
+                <div class="chip-list" id="wearChips"></div>
+            </div>
+
+            <div class="filter-group">
+                <h3>价格区间</h3>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <input class="input" id="minPrice" type="number" min="0" placeholder="最低">
+                    <span class="muted">-</span>
+                    <input class="input" id="maxPrice" type="number" min="0" placeholder="最高">
+                </div>
+            </div>
+
+            <div class="filter-group">
+                <label class="label" for="sort">排序方式</label>
+                <select class="select" id="sort">
+                    <option value="new">最新发布</option>
+                    <option value="priceAsc">价格从低到高</option>
+                    <option value="priceDesc">价格从高到低</option>
+                    <option value="hot">最多浏览</option>
+                </select>
+            </div>
+
+            <button class="btn btn-block" id="searchBtn">开始筛选</button>
+            <button class="btn btn-ghost btn-block" id="resetBtn" style="margin-top:8px;">清空条件</button>
+        </aside>
+
+        <section>
+            <div class="panel-title" style="border:none; padding:0; margin-bottom:12px;">
+                <h2>在售教材</h2>
+                <span class="muted" id="resultCount">加载中...</span>
+            </div>
+            <div class="book-grid" id="bookGrid"></div>
+            <div class="pager" id="pager"></div>
+        </section>
+    </div>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    const state = {
+        keyword: '',
+        subjectId: '',
+        wearLevel: '',
+        minPrice: '',
+        maxPrice: '',
+        sort: 'new',
+        page: 1,
+        size: 12
+    };
+    let subjectList = [];
+
+    function renderSubjectChips() {
+        let html = '<span class="chip' + (state.subjectId === '' ? ' active' : '') + '" data-subject="">全部</span>';
+        subjectList.forEach(function (subject) {
+            html += '<span class="chip' + (String(state.subjectId) === String(subject.id) ? ' active' : '')
+                + '" data-subject="' + subject.id + '">' + esc(subject.subjectName) + '</span>';
+        });
+        document.getElementById('subjectChips').innerHTML = html;
+        document.querySelectorAll('#subjectChips .chip').forEach(function (chip) {
+            chip.onclick = function () {
+                state.subjectId = chip.dataset.subject;
+                state.page = 1;
+                renderSubjectChips();
+                loadBooks();
+            };
+        });
+    }
+
+    function renderWearChips() {
+        const levels = [
+            {value: '', text: '不限'},
+            {value: 1, text: '几乎全新'},
+            {value: 2, text: '轻微笔记'},
+            {value: 3, text: '正常使用'},
+            {value: 4, text: '笔记较多'},
+            {value: 5, text: '明显磨损'}
+        ];
+        let html = '';
+        levels.forEach(function (level) {
+            html += '<span class="chip' + (String(state.wearLevel) === String(level.value) ? ' active' : '')
+                + '" data-wear="' + level.value + '">' + level.text + '</span>';
+        });
+        document.getElementById('wearChips').innerHTML = html;
+        document.querySelectorAll('#wearChips .chip').forEach(function (chip) {
+            chip.onclick = function () {
+                state.wearLevel = chip.dataset.wear;
+                state.page = 1;
+                renderWearChips();
+                loadBooks();
+            };
+        });
+    }
+
+    async function loadBooks() {
+        const grid = document.getElementById('bookGrid');
+        grid.innerHTML = '<div class="empty">正在加载教材...</div>';
+        try {
+            const data = await api.get('textbooks', state);
+            document.getElementById('resultCount').textContent = '共 ' + data.total + ' 本，第 ' + data.page + ' 页';
+            if (!data.records || data.records.length === 0) {
+                grid.innerHTML = emptyHtml('没有符合条件的教材，换个筛选条件试试');
+            } else {
+                grid.innerHTML = data.records.map(bookCard).join('');
+            }
+            bindPager(document.getElementById('pager'), data, function (page) {
+                state.page = page;
+                loadBooks();
+                window.scrollTo({top: 0, behavior: 'smooth'});
+            });
+        } catch (e) {
+            grid.innerHTML = emptyHtml('加载失败，请稍后重试');
+        }
+    }
+
+    function readFilters() {
+        state.keyword = document.getElementById('keyword').value.trim();
+        state.minPrice = document.getElementById('minPrice').value;
+        state.maxPrice = document.getElementById('maxPrice').value;
+        state.sort = document.getElementById('sort').value;
+        state.page = 1;
+        loadBooks();
+    }
+
+    (async function start() {
+        await renderHeader('home');
+        subjectList = await loadSubjects();
+        renderSubjectChips();
+        renderWearChips();
+        document.getElementById('searchBtn').onclick = readFilters;
+        document.getElementById('keyword').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') readFilters();
+        });
+        document.getElementById('sort').onchange = readFilters;
+        document.getElementById('resetBtn').onclick = function () {
+            state.keyword = '';
+            state.subjectId = '';
+            state.wearLevel = '';
+            state.minPrice = '';
+            state.maxPrice = '';
+            state.sort = 'new';
+            state.page = 1;
+            document.getElementById('keyword').value = '';
+            document.getElementById('minPrice').value = '';
+            document.getElementById('maxPrice').value = '';
+            document.getElementById('sort').value = 'new';
+            renderSubjectChips();
+            renderWearChips();
+            loadBooks();
+        };
+        loadBooks();
+    })();
+</script>
+</body>
+</html>

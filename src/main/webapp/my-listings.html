@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>我的发布 - 校园书市</title>
+    <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<div id="siteHeader"></div>
+
+<div class="shell">
+    <div class="panel">
+        <div class="panel-title">
+            <h2>我的发布</h2>
+            <span class="muted" id="totalHint"></span>
+        </div>
+        <div id="listBox">
+            <div class="empty">正在加载教材...</div>
+        </div>
+        <div class="pager" id="pager"></div>
+    </div>
+</div>
+
+<footer class="site-foot">校园书市 · 校园二手教材交易系统</footer>
+
+<script src="js/common.js"></script>
+<script>
+    // 当前分页条件
+    const state = {page: 1, size: 10};
+
+    // 上架状态 -> 徽标（1 在售 / 2 已下架 / 3 已售罄）
+    function shelfBadge(book) {
+        const text = esc(book.shelfLabel || '');
+        if (book.shelfState === 1) return '<span class="badge badge-ok">' + (text || '在售') + '</span>';
+        if (book.shelfState === 2) return '<span class="badge badge-gray">' + (text || '已下架') + '</span>';
+        if (book.shelfState === 3) return '<span class="badge badge-warn">' + (text || '已售罄') + '</span>';
+        return '<span class="badge">' + (text || '未知') + '</span>';
+    }
+
+    // 表格里的封面小图，没有封面就显示「无」
+    function coverCell(book) {
+        if (book.coverPath) {
+            return '<img src="' + esc(book.coverPath) + '" alt="' + esc(book.bookName) + '"'
+                + ' style="width:48px; height:64px; object-fit:cover; border-radius:4px;">';
+        }
+        return '<span class="muted">无</span>';
+    }
+
+    // 生成整张表格
+    function tableHtml(records) {
+        let html = '<table class="table"><thead><tr>'
+            + '<th>封面</th><th>书名</th><th>学科</th><th>售价</th><th>库存</th>'
+            + '<th>状态</th><th>发布时间</th><th>操作</th>'
+            + '</tr></thead><tbody>';
+        records.forEach(function (book) {
+            // 在售的按钮是下架，其它情况是上架
+            const nextState = book.shelfState === 1 ? 2 : 1;
+            const btnText = book.shelfState === 1 ? '下架' : '上架';
+            // 已售罄的教材库存为 0，后端不允许直接上架，这里把按钮置灰
+            const disabled = book.shelfState === 3 ? ' disabled' : '';
+
+            html += '<tr>'
+                + '<td>' + coverCell(book) + '</td>'
+                + '<td><a href="detail.html?id=' + book.id + '">' + esc(book.bookName) + '</a></td>'
+                + '<td>' + esc(book.subjectName || '未分类') + '</td>'
+                + '<td>' + money(book.salePrice) + '</td>'
+                + '<td>' + esc(book.inventory) + '</td>'
+                + '<td>' + shelfBadge(book) + '</td>'
+                + '<td>' + dt(book.createTime) + '</td>'
+                + '<td>'
+                + '<a class="btn btn-sm btn-ghost" href="sell.html?id=' + book.id + '">编辑</a>'
+                + '<button class="btn btn-sm" data-id="' + book.id + '" data-state="' + nextState + '"'
+                + ' style="margin-left:6px;"' + disabled + '>' + btnText + '</button>'
+                + '</td></tr>';
+        });
+        html += '</tbody></table>';
+        return html;
+    }
+
+    // 给每行的上架/下架按钮绑定事件（不使用内联 onclick）
+    function bindShelfButtons(holder) {
+        holder.querySelectorAll('button[data-id]').forEach(function (btn) {
+            btn.onclick = async function () {
+                try {
+                    await api.put('textbooks/' + btn.dataset.id + '/shelf',
+                        {shelfState: Number(btn.dataset.state)});
+                    toast(btn.dataset.state === '2' ? '教材已下架' : '教材已重新上架', 'success');
+                    loadList();
+                } catch (e) {
+                    // 接口失败时公共脚本已经弹出提示
+                }
+            };
+        });
+    }
+
+    // 加载我发布的教材
+    async function loadList() {
+        const box = document.getElementById('listBox');
+        box.innerHTML = '<div class="empty">正在加载教材...</div>';
+        try {
+            const data = await api.get('textbooks/mine', {page: state.page, size: state.size});
+            document.getElementById('totalHint').textContent = '共 ' + data.total + ' 本';
+            if (!data.records || data.records.length === 0) {
+                box.innerHTML = emptyHtml('你还没有发布教材，去发布一本吧');
+            } else {
+                box.innerHTML = tableHtml(data.records);
+                bindShelfButtons(box);
+            }
+            bindPager(document.getElementById('pager'), data, function (page) {
+                state.page = page;
+                loadList();
+            });
+        } catch (e) {
+            box.innerHTML = emptyHtml('加载失败，请稍后重试');
+        }
+    }
+
+    (async function start() {
+        await renderHeader('my-listings');
+        // 未登录直接跳转到登录页
+        if (!requireLogin()) return;
+        loadList();
+    })();
+</script>
+</body>
+</html>
