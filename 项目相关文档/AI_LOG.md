@@ -25,7 +25,7 @@
 - **用途**：确定后端框架、数据库、连接池与前端实现方式，形成架构设计方案。
 - **AI 协助内容**：说明项目基于 Java EE 规范、部署到 Tomcat、数据规模为校园级后，AI 给出轻量四层架构建议：表示层 / 接口层 / 业务层 / 数据访问层；推荐 Jersey（JAX-RS）作为接口实现、HikariCP 作为连接池、Jackson 处理 JSON，演示阶段使用 H2 内存库并保留 MySQL 切换能力；前端采用原生 HTML / CSS / JavaScript。
 - **采纳与修改情况**：**参考该架构方案建议**，按 config、resource、service、dao、model、dto、vo、common、scheduler 等包组织代码；选型理由写入架构设计说明书。
-- **未采纳建议及原因**：AI 曾建议使用 Spring Boot 与 MyBatis 提升开发效率；考虑到课程要求基于 Java EE 规范、不引入 Spring 容器，最终未采用。
+- **未采纳建议及原因**：AI 曾建议使用 Spring Boot 与 MyBatis 提升开发效率；本项目坚持原生 Java EE（Jakarta EE）方案，不引入 Spring 容器与持久层框架，以便在 Servlet 容器、过滤器、会话与 JDBC 的完整链路中掌握 Web 请求处理与容器工作原理，贴合课程考核要点；MyBatis 会封装掉 SQL 与 JDBC 细节，不利于练习数据访问层的实现，因此最终未采用。
 
 ### 记录 3：工程骨架与包结构建议（设计阶段）
 - **时间**：2026-12-21
