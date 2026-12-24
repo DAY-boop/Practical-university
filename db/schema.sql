@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS textbook (
 
 -- 交易订单表
 -- order_state: 0 待付款 / 1 待交付 / 2 待确认 / 3 已完成 / 4 已取消
+-- pay_time / handover_time / finish_time 均可空：未到对应环节时为 NULL，环节完成后回填
 CREATE TABLE IF NOT EXISTS trade_order (
     id            BIGINT AUTO_INCREMENT PRIMARY KEY,
     trade_no      VARCHAR(32)   NOT NULL,
